@@ -59,12 +59,6 @@ Netflix-Recommendation-System/
 ├── presentation/
 │   └── Presentation.pdf
 │
-├── images/
-│   ├── user_activity_distribution.png
-│   ├── movie_popularity_distribution.png
-│   ├── rating_distribution.png
-│   └── long_tail_distribution.png
-│
 ├── requirements.txt
 └── README.md
 ```
@@ -82,7 +76,7 @@ The preprocessing pipeline performs:
 5. User filtering and sparsity reduction.
 6. Train/Validation/Test split generation.
 
-Final filtered dataset:
+Final filtered dataset (reported by the original notebook):
 
 | Metric       |      Value |
 | ------------ | ---------: |
@@ -242,7 +236,7 @@ Top-10 recommendations are generated for each user and compared against relevant
 ### 1. Clone Repository
 
 ```bash
-git clone <repository-url>
+git clone https://github.com/kunalkapoor07/Netflix-Recommendation-System.git
 cd Netflix-Recommendation-System
 ```
 
@@ -295,3 +289,21 @@ This notebook performs:
 * Diversity-Aware Recommendations
 
 ---
+
+## Reference hybrid demo and comparable evaluation
+
+This is a separate, lightweight implementation, not the existing PyTorch model. It combines smoothed popularity, user-rating bias, and optional genre preference signals; unseen users fall back to popularity. The web demo uses **fictional titles and ratings** and runs locally without model credentials.
+
+```bash
+pip install -r requirements-demo.txt
+streamlit run app.py
+python -m unittest discover -s tests -v
+```
+
+Evaluate the reference global, popularity and hybrid models on the **same chronological holdout**:
+
+```bash
+python recommender.py ratings.csv --movies-csv movies.csv --k 10 --max-users 200
+```
+
+Input ratings CSV: `UserID,MovieID,Rating,Date` (ISO dates, ratings 1–5). Optional movies CSV: `MovieID,Genres` (pipe-separated genre names). Only use catalogue metadata available at the training cutoff. The reference evaluator groups dates globally (no same-day overlap), computes RMSE on all test ratings, and computes ranking metrics over the first explicitly bounded set of relevant users, excluding already-rated movies. It reports precision, recall, MAP, NDCG, and coverage. This simple in-memory implementation is intended for manageable evaluation subsets, not the full 100M-row corpus without additional streaming/indexing work. The original notebook uses different validation sample sizes, so its historical RMSE table is not a controlled benchmark; the notebook reports test RMSE 0.8048. No new full-dataset performance claim is made.

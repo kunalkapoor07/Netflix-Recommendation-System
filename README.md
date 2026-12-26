@@ -307,3 +307,9 @@ python recommender.py ratings.csv --movies-csv movies.csv --k 10 --max-users 200
 ```
 
 Input ratings CSV: `UserID,MovieID,Rating,Date` (ISO dates, ratings 1–5). Optional movies CSV: `MovieID,Genres` (pipe-separated genre names). Only use catalogue metadata available at the training cutoff. The reference evaluator groups dates globally (no same-day overlap), computes RMSE on all test ratings, and computes ranking metrics over the first explicitly bounded set of relevant users, excluding already-rated movies. It reports precision, recall, MAP, NDCG, and coverage. This simple in-memory implementation is intended for manageable evaluation subsets, not the full 100M-row corpus without additional streaming/indexing work. The original notebook uses different validation sample sizes, so its historical RMSE table is not a controlled benchmark; the notebook reports test RMSE 0.8048. No new full-dataset performance claim is made.
+
+## Browser-based interactive demo
+
+[Open GitHub Pages demo (after Pages publication)](https://kunalkapoor07.github.io/Netflix-Recommendation-System/). No account or external provider required. Open `docs/index.html` directly for an offline copy, or serve `docs/` with `python -m http.server --directory docs 8000`.
+
+The browser demo implements the reference hybrid, popularity and global baselines on fictional data, lets visitors select titles and switch scoring approaches, and excludes previously selected titles. It does not expose the original trained Netflix model.

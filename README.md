@@ -313,3 +313,13 @@ Input ratings CSV: `UserID,MovieID,Rating,Date` (ISO dates, ratings 1–5). Opti
 [Open GitHub Pages demo (after Pages publication)](https://kunalkapoor07.github.io/Netflix-Recommendation-System/). No account or external provider required. Open `docs/index.html` directly for an offline copy, or serve `docs/` with `python -m http.server --directory docs 8000`.
 
 The browser demo implements the reference hybrid, popularity and global baselines on fictional data, lets visitors select titles and switch scoring approaches, and excludes previously selected titles. It does not expose the original trained Netflix model.
+
+## Trainable matrix-factorization reference benchmark
+
+Run the seeded CPU implementation on a manageable four-column rating dataset (CSV columns `UserID,MovieID,Rating,Date`, optional genre file). This compares global, popularity, hybrid and bias-aware low-rank matrix factorization on **identical** chronological holdout and candidate/ranking procedure.
+
+```bash
+python matrix_factorization.py ratings.csv --movies-csv movies.csv --factors 8 --epochs 12 --k 10 --max-users 200
+```
+
+Optional `--checkpoint /private/path/model.json` saves a new private JSON checkpoint without overwriting a file. `MatrixFactorization.load(path)` restores the model for inference. Checkpoints include user identifiers and learned factors: do not publish real-user checkpoints or use untrusted checkpoints. Tests cover deterministic initialization, checkpoint roundtrip, unseen user/item behavior and common holdout. The original full Netflix model has not been retrained or evaluated by this update; the new procedure is designed for controlled manageable subsets.

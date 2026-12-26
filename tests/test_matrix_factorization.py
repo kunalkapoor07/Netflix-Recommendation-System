@@ -1,4 +1,4 @@
-import tempfile,unittest
+import os, stat, tempfile,unittest
 from pathlib import Path
 from matrix_factorization import MatrixFactorization,compare
 from recommender import Rating
@@ -10,6 +10,7 @@ class MatrixTests(unittest.TestCase):
         self.assertAlmostEqual(a.predict('a','m2'),b.predict('a','m2'))
         with tempfile.TemporaryDirectory() as tmp:
             f=Path(tmp)/'model.json';a.save(f);c=MatrixFactorization.load(f)
+            if os.name=='posix': self.assertEqual(stat.S_IMODE(f.stat().st_mode),0o600)
             self.assertEqual(a.predict('a','m2'),c.predict('a','m2'))
             with self.assertRaises(FileExistsError):a.save(f)
     def test_cold_start_and_shared_holdout(self):

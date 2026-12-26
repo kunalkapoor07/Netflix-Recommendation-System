@@ -5,6 +5,7 @@ is for auditable CPU experiments on manageable input CSV files.
 """
 import argparse
 import json
+import os
 import random
 from collections import Counter, defaultdict
 from math import sqrt
@@ -41,8 +42,13 @@ class MatrixFactorization:
     def save(self,path):
         # Learned identifiers and factors may encode user behavior: keep private.
         payload={'format':1,'mean':self.mean,'users':self.users,'items':self.items,'p':self.p,'q':self.q}
-        with open(path,'x',encoding='utf-8') as handle:
-            json.dump(payload,handle,allow_nan=False)
+        fd=os.open(path,os.O_WRONLY|os.O_CREAT|os.O_EXCL,0o600)
+        try:
+            with os.fdopen(fd,'w',encoding='utf-8') as handle:
+                json.dump(payload,handle,allow_nan=False)
+        except BaseException:
+            Path(path).unlink(missing_ok=True)
+            raise
     @classmethod
     def load(cls,path):
         with open(path,encoding='utf-8') as handle: payload=json.load(handle)

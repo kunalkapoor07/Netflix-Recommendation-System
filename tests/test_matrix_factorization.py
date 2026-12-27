@@ -1,3 +1,6 @@
+import sys
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "reference"))
 import os, stat, tempfile,unittest
 from pathlib import Path
 from matrix_factorization import MatrixFactorization,compare

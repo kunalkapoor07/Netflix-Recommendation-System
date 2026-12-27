@@ -1,1 +1,75 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Movie Recommendation Lab</title><link rel="stylesheet" href="styles.css"></head><body><header><a href="https://github.com/kunalkapoor07/Netflix-Recommendation-System">Repository & methodology ↗</a><h1>Movie Recommendation Lab</h1><p>Compare recommendation approaches and see how your selections change the ranking.</p></header><main><section><h2>Build your taste profile</h2><p>Choose fictional titles you enjoy. The reference hybrid ranks unseen titles with popularity and genre signals. No real viewing history is collected.</p><div class="choices" id="choices"></div><div class="controls"><label>Ranking approach<select id="mode"><option value="hybrid">Hybrid</option><option value="popularity">Popularity</option><option value="global">Global mean</option></select></label><button id="reset">Reset preferences</button></div></section><section><h2>Recommended titles</h2><div id="results" aria-live="polite"></div></section><section><h2>How it works</h2><p>This is a browser implementation of the lightweight Python reference model, not the original trained Netflix model. It uses smoothed movie popularity, user bias and genre offsets, and excludes selected titles. Scores are reference estimates, not probabilities. No account, provider or server required. For the separate trainable matrix-factorization benchmark, see the repository methodology and local CLI instructions.</p></section></main><footer>Portfolio demo · Kunal Kapoor</footer><script src="app.js"></script></body></html>
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>What should I watch next?</title>
+<meta name="description" content="Pick a few films you like and get recommendations from a model trained on real ratings, with a reason for each one.">
+<meta name="color-scheme" content="light dark">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header>
+  <h1>What should I watch next?</h1>
+  <a href="https://github.com/kunalkapoor07/Netflix-Recommendation-System">Code and method on GitHub</a>
+</header>
+<main>
+  <section class="taste" aria-labelledby="taste-title">
+    <h2 id="taste-title">Films you like</h2>
+    <div class="search">
+      <label for="search">Add a film</label>
+      <input id="search" type="search" role="combobox" autocomplete="off" aria-expanded="false" aria-controls="matches" aria-autocomplete="list" placeholder="Search by title">
+      <ul id="matches" role="listbox" aria-label="Matching films" hidden></ul>
+    </div>
+    <ul id="liked"></ul>
+    <p id="liked-note"></p>
+    <button type="button" id="clear">Clear all</button>
+  </section>
+
+  <section class="picks" aria-labelledby="picks-title">
+    <div class="views" role="tablist" aria-label="View">
+      <button role="tab" id="tab-picks" aria-controls="view-picks" aria-selected="true">For you</button>
+      <button role="tab" id="tab-compare" aria-controls="view-compare" aria-selected="false" tabindex="-1">Compare methods</button>
+    </div>
+    <div class="controls">
+      <label>Genre <select id="genre"><option value="">All genres</option></select></label>
+      <label class="slide" for="lesser">Famous films <input id="lesser" type="range" min="0" max="1" step="0.25" value="0.25" aria-label="Less-known films"> Less-known films</label>
+    </div>
+    <div id="view-picks" role="tabpanel" aria-labelledby="tab-picks">
+      <h2 id="picks-title">Recommended for you</h2>
+      <ol id="results"></ol>
+      <p id="hidden-note" hidden><span></span> <button type="button" id="unhide">Show them again</button></p>
+    </div>
+    <div id="view-compare" role="tabpanel" aria-labelledby="tab-compare" hidden>
+      <p>The same liked films, four ways. The less-known setting changes only the taste model.</p>
+      <div class="columns" id="columns"></div>
+    </div>
+    <p id="status" class="hidden-text" aria-live="polite"></p>
+  </section>
+</main>
+
+<section class="proof">
+  <h2>Does it work?</h2>
+  <p id="proof-lead"></p>
+  <div class="scroll"><table id="proof-table"></table></div>
+  <p>Models learned from the earliest 80% of people. For each later person they saw the first half of the films that person liked, and had to find the second half. A later like is a strict test, because a good suggestion the person never rated counts as a miss.</p>
+  <p id="proof-slider"></p>
+  <h2>About the data</h2>
+  <p>The model learned from the MovieLens ml-latest-small dataset, a research dataset from GroupLens at the University of Minnesota, collected from 1996 to 2018. GroupLens does not endorse this project. It may not be used commercially without their permission. F. Maxwell Harper and Joseph A. Konstan. 2015. <a href="https://doi.org/10.1145/2827872">The MovieLens Datasets: History and Context</a>. ACM TiiS 5, 4: 19:1–19:19.</p>
+  <p>Your choices stay in this page's address, so you can bookmark or share them. Nothing is sent to a server. Films after 2018 are missing.</p>
+</section>
+<footer>Portfolio demo · Kunal Kapoor</footer>
+
+<dialog id="film" aria-labelledby="film-title">
+  <h2 id="film-title"></h2>
+  <p id="film-facts"></p>
+  <h3>Liked by the same people</h3>
+  <ul id="film-similar"></ul>
+  <form method="dialog"><button type="button" id="film-add"></button> <button>Close</button></form>
+</dialog>
+<script src="data.js"></script>
+<script src="recommender.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

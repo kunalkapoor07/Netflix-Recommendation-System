@@ -1,3 +1,6 @@
+import sys
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "reference"))
 import unittest
 from recommender import Rating, Recommender, chronological_split, evaluate, ranking_metrics
 

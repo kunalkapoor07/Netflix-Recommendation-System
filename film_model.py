@@ -1,20 +1,23 @@
 """Recommend films to a new visitor from a few films they liked.
 
-Four methods share one interface: given a list of liked films, score every film.
-All of them work for someone the model has never seen, because that is what the
-web page needs. A "like" is a rating of 4 or 5 stars.
+Every method scores films as a sum with one part per liked film, so it works for
+someone the model has never seen and can say which liked film caused a pick.
+A "like" is a rating of 4 or 5 stars.
 """
-import csv
 import re
 from dataclasses import dataclass
-from pathlib import Path
+from functools import cached_property
 
 import numpy as np
+import pandas as pd
+import scipy.sparse as sparse
 
-DATA = Path(__file__).resolve().parent / "data" / "ml-latest-small"
 LIKE = 4.0
-NEIGHBOURS = 30          # films kept per film, so the web page stays small
-MIN_LIKES = 5            # films with fewer likes give no reliable signal
+MIN_LIKES = 200          # films with fewer likes are left out
+LINKS = 60               # taste links kept per film, so the web page stays small
+NEIGHBOURS = 30          # and neighbour links
+BLEND = 2.0              # how much neighbours help the taste model when few films are known
+METHODS = ("taste", "neighbours", "genres", "popular")
 
 
 @dataclass(frozen=True)
@@ -32,107 +35,107 @@ def tidy(title):
     return f"{moved[2]} {moved[1]}" if moved else title
 
 
-def load_films(path=DATA / "movies.csv"):
-    films = {}
-    with open(path, encoding="utf-8", newline="") as handle:
-        for row in csv.DictReader(handle):
-            match = re.fullmatch(r"(.*?)\s*\((\d{4})\)", row["title"].strip())
-            if not match:
-                continue
-            title, _, rest = match[1].partition(" (")
-            other = "; ".join(tidy(name.rstrip(")")) for name in rest.split(" (")) if rest else ""
-            genres = tuple(g for g in row["genres"].split("|") if not g.startswith("("))
-            films[int(row["movieId"])] = Film(int(row["movieId"]), tidy(title), other, int(match[2]), genres)
-    return films
+def read_film(film_id, name, genres):
+    """Split "City of Lost Children, The (Cité ..., La) (1995)" into its parts. None without a year."""
+    match = re.fullmatch(r"(.*?)\s*\((\d{4})\)", name.strip())
+    if not match:
+        return None
+    title, _, rest = match[1].partition(" (")
+    other = "; ".join(tidy(part.rstrip(")")) for part in rest.split(" (")) if rest else ""
+    kept = tuple(g for g in genres.split("|") if not g.startswith("("))
+    return Film(int(film_id), tidy(title), other, int(match[2]), kept)
 
 
-def load_likes(path=DATA / "ratings.csv"):
-    """Return {user: [(time, film id), ...]} in time order, for likes only."""
-    likes = {}
-    with open(path, encoding="utf-8", newline="") as handle:
-        for row in csv.DictReader(handle):
-            if float(row["rating"]) >= LIKE:
-                likes.setdefault(int(row["userId"]), []).append((int(row["timestamp"]), int(row["movieId"])))
-    return {user: sorted(history) for user, history in likes.items()}
+def load_films(path):
+    rows = pd.read_csv(path).itertuples(index=False)
+    return {film.id: film for film in (read_film(*row) for row in rows) if film}
+
+
+def load_likes(path):
+    """One row per like, oldest first for each person."""
+    ratings = pd.read_csv(path, dtype={"userId": "int32", "movieId": "int32", "rating": "float32", "timestamp": "int64"})
+    likes = ratings.loc[ratings.rating >= LIKE, ["userId", "movieId", "timestamp"]]
+    return likes.sort_values(["userId", "timestamp", "movieId"], ignore_index=True)
+
+
+def strongest(matrix, count):
+    """Keep the largest links in each row, by size, and drop the rest."""
+    if count >= matrix.shape[1]:
+        return matrix.copy()
+    size = np.abs(matrix)
+    limit = np.partition(size, -count, axis=1)[:, -count][:, None]
+    return np.where(size < limit, 0, matrix)
 
 
 class FilmModel:
-    """Learns from {user: [film id, ...]}. Methods return one score per film in self.ids."""
+    """Learns from a table of likes. Row i, column j of a link table is what liking film i adds to film j."""
 
-    METHODS = ("factors", "neighbours", "genres", "popular")
+    def __init__(self, likes, films, caution=500.0, blend=BLEND, min_likes=MIN_LIKES):
+        counts = likes.movieId.value_counts()
+        self.ids = np.array(sorted(f for f, n in counts.items() if n >= min_likes and f in films))
+        self.index = {int(film): i for i, film in enumerate(self.ids)}
+        self.films, self.caution, self.blend = films, caution, blend
+        kept = likes[likes.movieId.isin(self.index)]
+        people, _ = pd.factorize(kept.userId)
+        self.people = likes.userId.nunique()
+        table = sparse.csr_matrix((np.ones(len(kept), "float32"), (people, np.searchsorted(self.ids, kept.movieId))),
+                                  shape=(people.max() + 1, len(self.ids)))
+        self.together = np.asarray((table.T @ table).todense(), dtype=float)   # people who liked both films
+        self.likes = np.diag(self.together).copy()
 
-    def __init__(self, histories, films, factors=24, weight=8.0, penalty=20.0, shrink=10.0, rounds=12, seed=7):
-        counts = {}
-        for history in histories.values():
-            for film in set(history):
-                counts[film] = counts.get(film, 0) + 1
-        self.ids = sorted(f for f, n in counts.items() if n >= MIN_LIKES and f in films)
-        self.index = {film: i for i, film in enumerate(self.ids)}
-        self.likes = np.array([counts[f] for f in self.ids], dtype=float)
-        self.weight, self.penalty = weight, penalty
+    @cached_property
+    def taste(self):
+        """EASE (Steck, 2019): predict each film from all the others by least squares, solved exactly.
 
-        matrix = np.zeros((len(histories), len(self.ids)))
-        for row, history in enumerate(histories.values()):
-            matrix[row, [self.index[f] for f in history if f in self.index]] = 1
-        self.similar = self._similarity(matrix, shrink)
-        self.genre_vectors, self.genre_names = self._genres(films)
-        self.item_factors = self._factorise(matrix, factors, rounds, seed)
-        self.gram = self.item_factors.T @ self.item_factors
+        A link is what a liked film adds once the other liked films are known, so
+        two films by the same director do not count twice. A higher caution trusts
+        small groups of people less. With only a few liked films there is little to
+        untangle, so score() adds some of the plain neighbour links as well.
+        """
+        inverse = np.linalg.inv(self.together + self.caution * np.eye(len(self.ids)))
+        links = inverse / -np.diag(inverse)
+        np.fill_diagonal(links, 0)
+        return strongest(links, LINKS)
 
-    def _similarity(self, matrix, shrink):
-        """How often two films are liked by the same people. Shrink distrusts small counts."""
-        together = matrix.T @ matrix
-        similar = together / (np.sqrt(np.outer(self.likes, self.likes)) + shrink)
-        np.fill_diagonal(similar, 0)
-        weakest = np.sort(similar, axis=1)[:, -min(NEIGHBOURS, len(similar))][:, None]
-        similar[similar < weakest] = 0
-        return similar
+    @cached_property
+    def neighbours(self):
+        """How often two films are liked by the same people."""
+        links = self.together / np.sqrt(np.outer(self.likes, self.likes))
+        np.fill_diagonal(links, 0)
+        return strongest(links, NEIGHBOURS)
 
-    def _genres(self, films):
-        names = sorted({g for f in self.ids for g in films[f].genres})
-        vectors = np.array([[g in films[f].genres for g in names] for f in self.ids], dtype=float)
-        length = np.linalg.norm(vectors, axis=1, keepdims=True)
-        return vectors / np.where(length == 0, 1, length), names
+    @cached_property
+    def genres(self):
+        names = sorted({g for f in self.ids for g in self.films[f].genres})
+        has = np.array([[g in self.films[f].genres for g in names] for f in self.ids], dtype=float)
+        has /= np.maximum(np.linalg.norm(has, axis=1, keepdims=True), 1)
+        links = has @ has.T
+        np.fill_diagonal(links, 0)
+        return links
 
-    def _solve(self, fixed, gram, rows):
-        """Least squares where a like counts (1 + weight) times and an unseen film once."""
-        base = gram + self.penalty * np.eye(fixed.shape[1])
-        solved = np.zeros((len(rows), fixed.shape[1]))
-        for i, liked in enumerate(rows):
-            if len(liked):
-                chosen = fixed[liked]
-                solved[i] = np.linalg.solve(base + self.weight * chosen.T @ chosen,
-                                            (1 + self.weight) * chosen.sum(axis=0))
-        return solved
-
-    def _factorise(self, matrix, factors, rounds, seed):
-        items = np.random.default_rng(seed).normal(0, 0.1, (matrix.shape[1], factors))
-        by_user = [np.flatnonzero(row) for row in matrix]
-        by_item = [np.flatnonzero(column) for column in matrix.T]
-        for _ in range(rounds):
-            users = self._solve(items, items.T @ items, by_user)
-            items = self._solve(users, users.T @ users, by_item)
-        return items
-
-    def score(self, liked, method, lesser_known=0.0):
-        """lesser_known from 0 to 1 moves well-known films down the list."""
-        chosen = [self.index[f] for f in liked if f in self.index]
-        if method == "popular" or not chosen:
-            scores = np.log(self.likes)
-        elif method == "neighbours":
-            scores = self.similar[:, chosen].sum(axis=1)
-        elif method == "genres":
-            scores = self.genre_vectors @ self.genre_vectors[chosen].sum(axis=0)
-        elif method == "factors":
-            scores = self.item_factors @ self._solve(self.item_factors, self.gram, [chosen])[0]
+    def score(self, liked, method="taste", lesser_known=0.0):
+        """One row per list of liked films, one column per film. lesser_known moves famous films down."""
+        chosen = np.zeros((len(liked), len(self.ids)), "float32")
+        for row, history in enumerate(liked):
+            chosen[row, [self.index[f] for f in history if f in self.index]] = 1
+        fame = np.log(self.likes)
+        if method == "popular":
+            scores = np.tile(fame, (len(liked), 1))
+        elif method in METHODS:
+            scores = chosen @ getattr(self, method).astype("float32")
+            if method == "taste":
+                known = np.maximum(chosen.sum(axis=1, keepdims=True), 1)
+                scores += self.blend / known ** 2 * (chosen @ self.neighbours.astype("float32"))
         else:
             raise ValueError(f"Unknown method: {method}")
-        spread = scores.std() or 1.0
-        fame = np.log(self.likes)
-        return scores / spread - lesser_known * fame / fame.std()
+        scores[~chosen.any(axis=1)] = fame
+        spread = scores.std(axis=1, keepdims=True)
+        scores = scores / np.where(spread == 0, 1, spread) - lesser_known * fame / fame.std()
+        scores[chosen > 0] = -np.inf
+        return scores
 
-    def recommend(self, liked, method="factors", count=10, lesser_known=0.0):
-        scores = self.score(liked, method, lesser_known)
-        seen = set(liked)
-        order = sorted(range(len(self.ids)), key=lambda i: (-scores[i], -self.likes[i], self.ids[i]))
-        return [self.ids[i] for i in order if self.ids[i] not in seen][:count]
+    def recommend(self, liked, method="taste", count=10, lesser_known=0.0):
+        """Film ids for each list, best first. Ties go to the better-known film."""
+        order = np.argsort(-self.likes, kind="stable")
+        ranked = np.argsort(-self.score(liked, method, lesser_known)[:, order], axis=1, kind="stable")[:, :count]
+        return self.ids[order][ranked]

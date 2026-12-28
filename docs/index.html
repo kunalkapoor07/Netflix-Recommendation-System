@@ -24,7 +24,10 @@
     </div>
     <ul id="liked"></ul>
     <p id="liked-note"></p>
+    <button type="button" id="import">Import your history</button>
     <button type="button" id="clear">Clear all</button>
+    <input type="file" id="file" accept=".csv,text/csv" hidden>
+    <p class="hint">Takes the CSV file you can download from Netflix, Letterboxd or IMDb. It is read in this browser and never uploaded.</p>
   </section>
 
   <section class="picks" aria-labelledby="picks-title">
@@ -34,6 +37,7 @@
     </div>
     <div class="controls">
       <label>Genre <select id="genre"><option value="">All genres</option></select></label>
+      <label>Year <select id="since"><option value="0">Any year</option></select></label>
       <label class="slide" for="lesser">Famous films <input id="lesser" type="range" min="0" max="1" step="0.25" value="0.25" aria-label="Less-known films"> Less-known films</label>
     </div>
     <div id="view-picks" role="tabpanel" aria-labelledby="tab-picks">
@@ -53,11 +57,13 @@
   <h2>Does it work?</h2>
   <p id="proof-lead"></p>
   <div class="scroll"><table id="proof-table"></table></div>
-  <p>Models learned from the earliest 80% of people. For each later person they saw the first half of the films that person liked, and had to find the second half. A later like is a strict test, because a good suggestion the person never rated counts as a miss.</p>
+  <p>Models learned only from ratings given before 2019, and were tested on people who joined in 2019 or later. For each person they saw the first half of the films that person liked, and had to find the second half. A later like is a strict test, because a good suggestion the person never rated counts as a miss.</p>
+  <p id="proof-size"></p>
+  <p id="proof-few"></p>
   <p id="proof-slider"></p>
   <h2>About the data</h2>
-  <p>The model learned from the MovieLens ml-latest-small dataset, a research dataset from GroupLens at the University of Minnesota, collected from 1996 to 2018. GroupLens does not endorse this project. It may not be used commercially without their permission. F. Maxwell Harper and Joseph A. Konstan. 2015. <a href="https://doi.org/10.1145/2827872">The MovieLens Datasets: History and Context</a>. ACM TiiS 5, 4: 19:1–19:19.</p>
-  <p>Your choices stay in this page's address, so you can bookmark or share them. Nothing is sent to a server. Films after 2018 are missing.</p>
+  <p>The model learned from the MovieLens 32M dataset, a research dataset from GroupLens at the University of Minnesota with 32 million ratings from 1995 to October 2023. GroupLens does not endorse this project. It may not be used commercially without their permission. F. Maxwell Harper and Joseph A. Konstan. 2015. <a href="https://doi.org/10.1145/2827872">The MovieLens Datasets: History and Context</a>. ACM TiiS 5, 4: 19:1–19:19.</p>
+  <p>Films you like are kept in this page's address, so you can bookmark or share them. Films you hide are kept in this browser. Nothing is sent to a server. Films after 2023 are missing, as are films with fewer than 200 likes.</p>
 </section>
 <footer>Portfolio demo · Kunal Kapoor</footer>
 
@@ -66,10 +72,18 @@
   <p id="film-facts"></p>
   <h3>Liked by the same people</h3>
   <ul id="film-similar"></ul>
+  <p><a id="film-imdb" target="_blank" rel="noopener">See it on IMDb</a></p>
   <form method="dialog"><button type="button" id="film-add"></button> <button>Close</button></form>
+</dialog>
+<dialog id="history" aria-labelledby="history-title">
+  <h2 id="history-title">Which of these did you like?</h2>
+  <p id="import-note"></p>
+  <ul id="import-list"></ul>
+  <form method="dialog"><button type="button" id="import-use">Use these films</button> <button>Cancel</button></form>
 </dialog>
 <script src="data.js"></script>
 <script src="recommender.js"></script>
+<script src="import.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

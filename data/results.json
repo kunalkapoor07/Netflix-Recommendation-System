@@ -1,80 +1,250 @@
 {
-  "train_people": 487,
-  "test_people": 122,
-  "films": 1646,
-  "settings": {
-    "factors": 24,
-    "weight": 4.0,
-    "penalty": 20.0,
-    "shrink": 0.0
+ "train_people": 172338,
+ "train_likes": 12955313,
+ "test_people": 5000,
+ "films": 5063,
+ "settings": {
+  "caution": 100.0,
+  "blend": 2.0
+ },
+ "settings_tried": [
+  {
+   "caution": 100.0,
+   "blend": 0.0,
+   "ndcg": 0.1915
   },
-  "methods": {
-    "factors": {
-      "ndcg": 0.166,
-      "hits_in_10": 1.59,
-      "coverage": 0.089,
-      "from_top_100": 0.852,
-      "ndcg_gain_over_popular": [
-        0.023,
-        0.085
-      ]
-    },
-    "neighbours": {
-      "ndcg": 0.15,
-      "hits_in_10": 1.43,
-      "coverage": 0.164,
-      "from_top_100": 0.703,
-      "ndcg_gain_over_popular": [
-        0.005,
-        0.07
-      ]
-    },
-    "genres": {
-      "ndcg": 0.059,
-      "hits_in_10": 0.55,
-      "coverage": 0.213,
-      "from_top_100": 0.116,
-      "ndcg_gain_over_popular": [
-        -0.086,
-        -0.023
-      ]
-    },
-    "popular": {
-      "ndcg": 0.113,
-      "hits_in_10": 0.98,
-      "coverage": 0.022,
-      "from_top_100": 1.0,
-      "ndcg_gain_over_popular": [
-        0.0,
-        0.0
-      ]
-    }
+  {
+   "caution": 100.0,
+   "blend": 1.0,
+   "ndcg": 0.1973
   },
-  "lesser_known": [
-    {
-      "lesser_known": 0.0,
-      "hits_in_10": 1.59,
-      "from_top_100": 0.852
-    },
-    {
-      "lesser_known": 0.25,
-      "hits_in_10": 1.61,
-      "from_top_100": 0.793
-    },
-    {
-      "lesser_known": 0.5,
-      "hits_in_10": 1.56,
-      "from_top_100": 0.722
-    },
-    {
-      "lesser_known": 0.75,
-      "hits_in_10": 1.55,
-      "from_top_100": 0.62
-    },
-    {
-      "lesser_known": 1.0,
-      "hits_in_10": 1.32,
-      "from_top_100": 0.396
-    }
-  ]
+  {
+   "caution": 100.0,
+   "blend": 2.0,
+   "ndcg": 0.1977
+  },
+  {
+   "caution": 100.0,
+   "blend": 4.0,
+   "ndcg": 0.1971
+  },
+  {
+   "caution": 500.0,
+   "blend": 0.0,
+   "ndcg": 0.1922
+  },
+  {
+   "caution": 500.0,
+   "blend": 1.0,
+   "ndcg": 0.1973
+  },
+  {
+   "caution": 500.0,
+   "blend": 2.0,
+   "ndcg": 0.1976
+  },
+  {
+   "caution": 500.0,
+   "blend": 4.0,
+   "ndcg": 0.1969
+  },
+  {
+   "caution": 2000.0,
+   "blend": 0.0,
+   "ndcg": 0.1923
+  },
+  {
+   "caution": 2000.0,
+   "blend": 1.0,
+   "ndcg": 0.196
+  },
+  {
+   "caution": 2000.0,
+   "blend": 2.0,
+   "ndcg": 0.1959
+  },
+  {
+   "caution": 2000.0,
+   "blend": 4.0,
+   "ndcg": 0.1952
+  }
+ ],
+ "methods": {
+  "taste": {
+   "ndcg": 0.241,
+   "hits_in_10": 2.26,
+   "from_top_100": 0.577,
+   "films_shown": 1378,
+   "taste_gain": [
+    0.0,
+    0.0
+   ]
+  },
+  "neighbours": {
+   "ndcg": 0.185,
+   "hits_in_10": 1.76,
+   "from_top_100": 0.792,
+   "films_shown": 739,
+   "taste_gain": [
+    0.052,
+    0.06
+   ]
+  },
+  "genres": {
+   "ndcg": 0.043,
+   "hits_in_10": 0.38,
+   "from_top_100": 0.063,
+   "films_shown": 1522,
+   "taste_gain": [
+    0.193,
+    0.204
+   ]
+  },
+  "popular": {
+   "ndcg": 0.125,
+   "hits_in_10": 1.15,
+   "from_top_100": 1.0,
+   "films_shown": 66,
+   "taste_gain": [
+    0.11,
+    0.121
+   ]
+  }
+ },
+ "lesser_known": [
+  {
+   "lesser_known": 0.0,
+   "ndcg": 0.241,
+   "hits_in_10": 2.26,
+   "from_top_100": 0.577,
+   "films_shown": 1378
+  },
+  {
+   "lesser_known": 0.25,
+   "ndcg": 0.242,
+   "hits_in_10": 2.26,
+   "from_top_100": 0.554,
+   "films_shown": 1450
+  },
+  {
+   "lesser_known": 0.5,
+   "ndcg": 0.242,
+   "hits_in_10": 2.27,
+   "from_top_100": 0.53,
+   "films_shown": 1530
+  },
+  {
+   "lesser_known": 0.75,
+   "ndcg": 0.243,
+   "hits_in_10": 2.27,
+   "from_top_100": 0.505,
+   "films_shown": 1633
+  },
+  {
+   "lesser_known": 1.0,
+   "ndcg": 0.243,
+   "hits_in_10": 2.27,
+   "from_top_100": 0.479,
+   "films_shown": 1730
+  }
+ ],
+ "few_films": [
+  {
+   "films_given": 1,
+   "taste": {
+    "ndcg": 0.157,
+    "hits_in_10": 1.44,
+    "from_top_100": 0.395,
+    "films_shown": 2597
+   },
+   "neighbours": {
+    "ndcg": 0.158,
+    "hits_in_10": 1.44,
+    "from_top_100": 0.409,
+    "films_shown": 2510
+   },
+   "popular": {
+    "ndcg": 0.125,
+    "hits_in_10": 1.15,
+    "from_top_100": 1.0,
+    "films_shown": 66
+   }
+  },
+  {
+   "films_given": 3,
+   "taste": {
+    "ndcg": 0.186,
+    "hits_in_10": 1.7,
+    "from_top_100": 0.391,
+    "films_shown": 2347
+   },
+   "neighbours": {
+    "ndcg": 0.179,
+    "hits_in_10": 1.65,
+    "from_top_100": 0.449,
+    "films_shown": 2150
+   },
+   "popular": {
+    "ndcg": 0.125,
+    "hits_in_10": 1.15,
+    "from_top_100": 1.0,
+    "films_shown": 66
+   }
+  },
+  {
+   "films_given": 5,
+   "taste": {
+    "ndcg": 0.199,
+    "hits_in_10": 1.81,
+    "from_top_100": 0.381,
+    "films_shown": 2311
+   },
+   "neighbours": {
+    "ndcg": 0.185,
+    "hits_in_10": 1.71,
+    "from_top_100": 0.497,
+    "films_shown": 1922
+   },
+   "popular": {
+    "ndcg": 0.125,
+    "hits_in_10": 1.15,
+    "from_top_100": 1.0,
+    "films_shown": 66
+   }
+  }
+ ],
+ "learning": [
+  {
+   "people": 600,
+   "films": 1923,
+   "ndcg": 0.175,
+   "hits_in_10": 1.65,
+   "from_top_100": 0.705,
+   "films_shown": 749
+  },
+  {
+   "people": 6000,
+   "films": 4974,
+   "ndcg": 0.203,
+   "hits_in_10": 1.89,
+   "from_top_100": 0.634,
+   "films_shown": 866
+  },
+  {
+   "people": 60000,
+   "films": 5063,
+   "ndcg": 0.235,
+   "hits_in_10": 2.21,
+   "from_top_100": 0.582,
+   "films_shown": 1295
+  },
+  {
+   "people": 172338,
+   "films": 5063,
+   "ndcg": 0.241,
+   "hits_in_10": 2.26,
+   "from_top_100": 0.577,
+   "films_shown": 1378
+  }
+ ]
 }

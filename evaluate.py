@@ -1,96 +1,111 @@
-"""Test every method on later visitors the models never saw.
+"""Test every method on people who joined after the model stopped learning.
 
-People are ordered by when they first rated a film. Models learn from the
-earliest 80%. For each later person, the first half of their likes is shown to
-the model and the second half is what it has to find. Settings were chosen on
-the last eighth of the training people, never on the test people.
+Models learn from likes given before 2019. People who first rated a film in
+2019 or later are the test: each method sees the first half of the films a
+person liked and has to find the second half. Settings were chosen the same way
+one year earlier, with people who joined in 2018.
 """
 import argparse
 import json
 from pathlib import Path
 
 import numpy as np
+import pandas as pd
 
+import fetch_ratings
 import film_model
+from film_model import FilmModel
 
-TRAIN_SHARE = 0.8
 K = 10
 MIN_HISTORY = 10
+TEST_PEOPLE = 5000
+CAUTIONS = (100.0, 500.0, 2000.0)
+BLENDS = (0.0, 1.0, 2.0, 4.0)
+GIVEN = (1, 3, 5, None)       # films a visitor names. None means all of the first half
 OUTPUT = Path(__file__).resolve().parent / "data" / "results.json"
-GRID = [dict(factors=f, weight=w, penalty=p) for f in (12, 24, 48) for w in (4.0, 15.0) for p in (5.0, 20.0)]
-SHRINKS = (0.0, 10.0, 30.0)
 
 
-def split(likes, share=TRAIN_SHARE):
-    """Return (training histories, test cases). No training like is later than the first test person."""
-    people = sorted(likes, key=lambda user: (likes[user][0][0], user))
-    cut = int(len(people) * share)
-    start = likes[people[cut]][0][0]
-    train = {u: [film for time, film in likes[u] if time < start] for u in people[:cut]}
-    cases = {}
-    for user in people[cut:]:
-        history = [film for _, film in likes[user]]
-        if len(history) >= MIN_HISTORY:
-            middle = len(history) // 2
-            cases[user] = (history[:middle], set(history[middle:]))
-    return train, cases
+def split(likes, start, end=None, people=TEST_PEOPLE, seed=1):
+    """Likes given before start, and test cases from people who joined from start until end."""
+    joined = likes.groupby("userId").timestamp.transform("min")
+    start = pd.Timestamp(start).timestamp()
+    end = pd.Timestamp(end).timestamp() if end else np.inf
+    later = likes[(joined >= start) & (joined < end)].groupby("userId").movieId.apply(list)
+    later = later[later.str.len() >= MIN_HISTORY]
+    later = later.sample(min(people, len(later)), random_state=seed)
+    return likes[likes.timestamp < start], [(h[:len(h) // 2], set(h[len(h) // 2:])) for h in later]
 
 
-def measure(model, cases, method, lesser_known=0.0):
-    """Per-person scores, so differences between methods can be checked."""
-    ndcg, precision, shown = [], [], set()
-    famous = set(np.array(model.ids)[np.argsort(-model.likes)[:100]])
-    famous_shown = 0
-    for liked, hidden in cases.values():
-        picks = model.recommend(liked, method, K, lesser_known)
-        hits = [film in hidden for film in picks]
-        ideal = sum(1 / np.log2(i + 2) for i in range(min(K, len(hidden))))
-        ndcg.append(sum(hit / np.log2(i + 2) for i, hit in enumerate(hits)) / ideal)
-        precision.append(sum(hits) / K)
-        shown.update(picks)
-        famous_shown += sum(film in famous for film in picks)
-    return {"ndcg": np.array(ndcg), "precision": np.array(precision), "coverage": len(shown) / len(model.ids),
-            "famous": famous_shown / (K * len(cases))}
+def measure(model, cases, method, lesser_known=0.0, shown_films=None):
+    """Per-person results, so differences between methods can be checked."""
+    lists = [liked[-shown_films:] if shown_films else liked for liked, _ in cases]
+    skip = [set(liked) for liked, _ in cases]
+    picks = model.recommend(lists, method, K + (0 if not shown_films else 200), lesser_known)
+    famous = set(model.ids[np.argsort(-model.likes)[:100]].tolist())
+    weights = 1 / np.log2(np.arange(K) + 2)
+    ndcg, hits, from_famous, shown = [], [], 0, set()
+    for row, seen, (_, hidden) in zip(picks.tolist(), skip, cases):
+        row = [film for film in row if film not in seen][:K]
+        found = np.array([film in hidden for film in row])
+        ndcg.append((found * weights).sum() / weights[:min(K, len(hidden))].sum())
+        hits.append(found.sum())
+        from_famous += sum(film in famous for film in row)
+        shown.update(row)
+    return {"ndcg": np.array(ndcg), "hits": np.array(hits), "films_shown": len(shown), "famous": from_famous / K / len(cases)}
 
 
-def choose_settings(train_histories, films, likes):
-    """Pick settings by holding out the last eighth of the training people."""
-    subset = {user: likes[user] for user in train_histories}
-    fit, cases = split(subset, 0.875)
-    best = max(GRID, key=lambda s: measure(film_model.FilmModel(fit, films, **s), cases, "factors")["ndcg"].mean())
-    shrink = max(SHRINKS, key=lambda s: measure(film_model.FilmModel(fit, films, factors=2, rounds=1, shrink=s),
-                                               cases, "neighbours")["ndcg"].mean())
-    return {**best, "shrink": shrink}
-
-
-def difference(a, b, seed=1, repeats=5000):
+def gain(a, b, seed=1, repeats=2000):
     """95% range for the average difference, by resampling people."""
     gaps = a - b
     draws = np.random.default_rng(seed).integers(0, len(gaps), (repeats, len(gaps)))
     return [round(float(v), 3) for v in np.quantile(gaps[draws].mean(axis=1), [0.025, 0.975])]
 
 
+def choose_settings(likes, films):
+    """The settings with the best ranking score, averaged over short and long lists of liked films."""
+    train, cases = split(likes, "2018-01-01", "2019-01-01", people=2500)
+    model, tried = FilmModel(train, films), []
+    for model.caution in CAUTIONS:
+        model.__dict__.pop("taste", None)      # learn the links again
+        for model.blend in BLENDS:
+            scores = [measure(model, cases, "taste", shown_films=n)["ndcg"].mean() for n in GIVEN]
+            tried.append({"caution": model.caution, "blend": model.blend, "ndcg": round(float(np.mean(scores)), 4)})
+    best = max(tried, key=lambda t: t["ndcg"])
+    return {"caution": best["caution"], "blend": best["blend"]}, tried
+
+
 def run():
-    films, likes = film_model.load_films(), film_model.load_likes()
-    train, cases = split(likes)
-    settings = choose_settings(train, films, likes)
-    model = film_model.FilmModel(train, films, **settings)
-    raw = {method: measure(model, cases, method) for method in film_model.FilmModel.METHODS}
-    popular = raw["popular"]["ndcg"]
-    methods = {name: {"ndcg": round(float(r["ndcg"].mean()), 3), "hits_in_10": round(float(r["precision"].mean() * K), 2),
-                      "coverage": round(r["coverage"], 3), "from_top_100": round(r["famous"], 3),
-                      "ndcg_gain_over_popular": difference(r["ndcg"], popular)} for name, r in raw.items()}
-    slider = [{"lesser_known": level, "hits_in_10": round(float(r["precision"].mean() * K), 2),
-               "from_top_100": round(r["famous"], 3)}
-              for level in (0.0, 0.25, 0.5, 0.75, 1.0) for r in [measure(model, cases, "factors", level)]]
-    return {"train_people": len(train), "test_people": len(cases), "films": len(model.ids), "settings": settings,
-            "methods": methods, "lesser_known": slider}
+    fetch_ratings.fetch()
+    films, likes = film_model.load_films(fetch_ratings.MOVIES), film_model.load_likes(fetch_ratings.RATINGS)
+    settings, tried = choose_settings(likes, films)
+    train, cases = split(likes, "2019-01-01")
+    model = FilmModel(train, films, **settings)
+    raw = {method: measure(model, cases, method) for method in film_model.METHODS}
+    summary = lambda r: {"ndcg": round(float(r["ndcg"].mean()), 3), "hits_in_10": round(float(r["hits"].mean()), 2),
+                         "from_top_100": round(float(r["famous"]), 3), "films_shown": r["films_shown"]}
+    methods = {name: {**summary(r), "taste_gain": gain(raw["taste"]["ndcg"], r["ndcg"])} for name, r in raw.items()}
+    slider = [{"lesser_known": level, **summary(measure(model, cases, "taste", level))} for level in (0.0, 0.25, 0.5, 0.75, 1.0)]
+    few = [{"films_given": n, **{m: summary(measure(model, cases, m, shown_films=n)) for m in ("taste", "neighbours", "popular")}}
+           for n in GIVEN[:3]]
+    # The same method with fewer people to learn from, always scored on the same films.
+    known, rng, learning = set(model.ids.tolist()), np.random.default_rng(1), []
+    everyone = train.userId.unique()
+    for size in (600, 6000, 60000):
+        part = train[train.userId.isin(rng.choice(everyone, size, replace=False)) & train.movieId.isin(known)]
+        smaller = FilmModel(part, films, max(5.0, settings["caution"] * size / len(everyone)),
+                            settings["blend"], min_likes=5)
+        learning.append({"people": size, "films": len(smaller.ids), **summary(measure(smaller, cases, "taste"))})
+    learning.append({"people": len(everyone), "films": len(model.ids), **summary(raw["taste"])})
+    return {"train_people": len(everyone), "train_likes": len(train), "test_people": len(cases), "films": len(model.ids),
+            "settings": settings, "settings_tried": tried, "methods": methods, "lesser_known": slider,
+            "few_films": few, "learning": learning}
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--save", action="store_true", help="write data/results.json")
-    text = json.dumps(run(), indent=2)
-    if parser.parse_args().save:
+    save = parser.parse_args().save
+    text = json.dumps(run(), indent=1)
+    if save:
         OUTPUT.write_text(text + "\n", encoding="utf-8")
     print(text)
